@@ -14,6 +14,7 @@ import 'package:cinegestor/models/room.dart';
 import 'package:cinegestor/widgets/lighting_element_dialogs.dart';
 import 'package:cinegestor/widgets/quick_issue_dialog.dart';
 import 'package:cinegestor/widgets/assign_responsible_dialog.dart';
+import 'package:cinegestor/widgets/parts_used_selector.dart';
 import 'history_page.dart';
 
 class MaintenancePage extends StatefulWidget {
@@ -668,6 +669,7 @@ class _MaintenancePageState extends State<MaintenancePage>
     String? resolvedBy,
   ) async {
     String? afterPhoto;
+    List<String> selectedParts = [];
     await showDialog(
       context: context,
       builder: (ctx) => StatefulBuilder(
@@ -675,24 +677,30 @@ class _MaintenancePageState extends State<MaintenancePage>
           title: Text('Concluir Poltrona ${issue.seatId}'),
           content: SizedBox(
             width: 360,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  '${issue.problemType} • ${issue.urgency}',
-                  style: TextStyle(
-                    color: AppleColors.textSecondary,
-                    fontSize: 13,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    '${issue.problemType} • ${issue.urgency}',
+                    style: TextStyle(
+                      color: AppleColors.textSecondary,
+                      fontSize: 13,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 14),
-                PhotoEvidencePickerTile(
-                  photoBase64: afterPhoto,
-                  label: 'Foto do reparo concluído (opcional)',
-                  onChanged: (val) => setDialogState(() => afterPhoto = val),
-                ),
-              ],
+                  const SizedBox(height: 14),
+                  PhotoEvidencePickerTile(
+                    photoBase64: afterPhoto,
+                    label: 'Foto do reparo concluído (opcional)',
+                    onChanged: (val) => setDialogState(() => afterPhoto = val),
+                  ),
+                  const SizedBox(height: 16),
+                  PartsUsedSelector(
+                    onChanged: (parts) => selectedParts = parts,
+                  ),
+                ],
+              ),
             ),
           ),
           actions: [
@@ -707,6 +715,7 @@ class _MaintenancePageState extends State<MaintenancePage>
                   issue.id,
                   resolvedBy: resolvedBy,
                   afterPhotoBase64: afterPhoto,
+                  partsUsed: selectedParts,
                 );
                 if (mounted) {
                   setState(() {});

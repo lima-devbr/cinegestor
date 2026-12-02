@@ -148,12 +148,17 @@ void main() {
       await controller.registerIssue(issue);
       expect(seatA1.hasDefect, isTrue);
 
-      await controller.resolveIssue('issue_resolve_test', resolvedBy: 'Técnico Silva');
+      await controller.resolveIssue(
+        'issue_resolve_test',
+        resolvedBy: 'Técnico Silva',
+        partsUsed: ['1x Mola de Assento'],
+      );
 
       expect(controller.activeIssues, isEmpty);
       expect(controller.historicalIssues.length, equals(1));
       expect(controller.historicalIssues.first.resolved, isTrue);
       expect(controller.historicalIssues.first.resolvedBy, equals('Técnico Silva'));
+      expect(controller.historicalIssues.first.partsUsed, equals(['1x Mola de Assento']));
       expect(seatA1.hasDefect, isFalse);
       expect(seatA1.hasBlockingDefect, isFalse);
     });

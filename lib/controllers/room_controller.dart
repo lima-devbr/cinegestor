@@ -406,6 +406,7 @@ class RoomController extends ChangeNotifier {
     String issueId, {
     String? resolvedBy,
     String? afterPhotoBase64,
+    List<String>? partsUsed,
   }) async {
     final index = _activeIssues.indexWhere((i) => i.id == issueId);
     if (index != -1) {
@@ -416,6 +417,9 @@ class RoomController extends ChangeNotifier {
       if (afterPhotoBase64 != null && afterPhotoBase64.isNotEmpty) {
         item.afterPhotoBase64 = afterPhotoBase64;
       }
+      if (partsUsed != null && partsUsed.isNotEmpty) {
+        item.partsUsed = List<String>.from(partsUsed);
+      }
       _activeIssues.removeAt(index);
       _historicalIssues.removeWhere((i) => i.id == issueId);
       _historicalIssues.insert(0, item);
@@ -425,7 +429,11 @@ class RoomController extends ChangeNotifier {
     }
   }
 
-  Future<void> resolveIssuesBatch(List<String> issueIds, {String? resolvedBy}) async {
+  Future<void> resolveIssuesBatch(
+    List<String> issueIds, {
+    String? resolvedBy,
+    List<String>? partsUsed,
+  }) async {
     final now = DateTime.now();
     final updatedIssues = <MaintenanceIssue>[];
 
@@ -436,6 +444,9 @@ class RoomController extends ChangeNotifier {
         item.status = IssueStatus.resolved;
         item.resolvedAt = now;
         item.resolvedBy = resolvedBy;
+        if (partsUsed != null && partsUsed.isNotEmpty) {
+          item.partsUsed = List<String>.from(partsUsed);
+        }
         _activeIssues.removeAt(index);
         _historicalIssues.removeWhere((i) => i.id == id);
         _historicalIssues.insert(0, item);
