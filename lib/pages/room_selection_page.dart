@@ -5,7 +5,6 @@ import '../controllers/auth_controller.dart';
 import '../controllers/theme_controller.dart';
 import '../models/room.dart';
 import '../models/app_user.dart';
-import '../models/maintenance_issue.dart';
 import '../widgets/apple_surfaces.dart';
 import '../widgets/quick_issue_dialog.dart';
 import '../widgets/common_sectors_sheet.dart';
@@ -339,243 +338,122 @@ class _RoomSelectionPageState extends State<RoomSelectionPage> {
     );
   }
 
-  /// Barra horizontal deslizável de 1 linha para os 10 tipos de defeito
-  Widget _buildHorizontalDefectBar(RoomController roomController) {
-    final activeIssues =
-        roomController.issues.where((i) => i.isActive).toList();
+  /// Barra limpa de Acesso Rápido (Checklist OS, Triagem, Áreas Comuns e Histórico)
+  Widget _buildQuickAccessBar(
+    RoomController roomController,
+    AppUser? currentUser,
+  ) {
+    final activeCount = roomController.activeIssues.length;
+    final stagingCount = roomController.getStagingIssues().length;
+    final commonCount =
+        roomController.activeIssues.where((i) => i.isCommonSector).length;
+    final showStaging =
+        (currentUser?.role.canApproveStaging ?? false) || stagingCount > 0;
 
-    final Map<String, int> defectCounts = {
-      for (final type in MaintenanceIssue.standardProblemTypes) type: 0,
-    };
-    for (final issue in activeIssues) {
-      final type = MaintenanceIssue.normalizeProblemType(issue.problemType);
-      defectCounts[type] = (defectCounts[type] ?? 0) + 1;
-    }
-
-    // Ordena deixando os defeitos com mais ocorrências na frente
-    final sortedEntries = defectCounts.entries.toList()
-      ..sort((a, b) => b.value.compareTo(a.value));
-
-    return SizedBox(
-      height: 36,
-      child: ListView(
-        scrollDirection: Axis.horizontal,
-        children: [
-          ApplePressable(
-            pressedScale: 0.95,
-            onPressed: () => Navigator.pushNamed(context, '/defects'),
-            child: Container(
-              margin: const EdgeInsets.only(right: 8),
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              decoration: BoxDecoration(
-                color: AppleColors.accentBlue.withValues(alpha: 0.18),
-                borderRadius: BorderRadius.circular(999),
-                border: Border.all(
-                  color: AppleColors.accentBlue.withValues(alpha: 0.5),
-                ),
-              ),
-              alignment: Alignment.center,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    Icons.checklist_rtl_rounded,
-                    size: 15,
-                    color: AppleColors.accentBlue,
-                  ),
-                  SizedBox(width: 6),
-                  Text(
-                    'Roteiro por Sala',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: AppleColors.accentBlue,
-                    ),
-                  ),
-                ],
-              ),
+    return Row(
+      children: [
+        Expanded(
+          child: _buildQuickAccessButton(
+            icon: Icons.checklist_rtl_rounded,
+            label: 'Checklist OS',
+            badgeCount: activeCount,
+            color: AppleColors.accentBlue,
+            onTap: () => Navigator.pushNamed(context, '/defects'),
+          ),
+        ),
+        if (showStaging) ...[
+          const SizedBox(width: 8),
+          Expanded(
+            child: _buildQuickAccessButton(
+              icon: Icons.pending_actions_rounded,
+              label: 'Triagem',
+              badgeCount: stagingCount,
+              color: AppleColors.systemAmber,
+              onTap: () => Navigator.pushNamed(context, '/staging'),
             ),
           ),
-          ...sortedEntries.map((entry) {
-            final hasItems = entry.value > 0;
-            final isBlocking = MaintenanceIssue.isBlockingProblem(entry.key);
-            final pillColor = !hasItems
-                ? AppleColors.textTertiary
-                : (isBlocking
-                    ? AppleColors.systemRed
-                    : AppleColors.systemOrange);
-
-            return ApplePressable(
-              pressedScale: 0.95,
-              onPressed: () => Navigator.pushNamed(
-                context,
-                '/defects',
-                arguments: entry.key,
-              ),
-              child: Container(
-                margin: const EdgeInsets.only(right: 8),
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                decoration: BoxDecoration(
-                  color: hasItems
-                      ? pillColor.withValues(alpha: 0.14)
-                      : AppleColors.surface,
-                  borderRadius: BorderRadius.circular(999),
-                  border: Border.all(
-                    color: hasItems
-                        ? pillColor.withValues(alpha: 0.45)
-                        : AppleColors.glassBorder,
-                  ),
-                ),
-                alignment: Alignment.center,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      entry.key,
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight:
-                            hasItems ? FontWeight.w600 : FontWeight.w500,
-                        color: hasItems
-                            ? AppleColors.textPrimary
-                            : AppleColors.textSecondary,
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 1,
-                      ),
-                      decoration: BoxDecoration(
-                        color: pillColor.withValues(alpha: 0.2),
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: Text(
-                        '${entry.value}',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: pillColor,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          }),
         ],
-      ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: _buildQuickAccessButton(
+            icon: Icons.storefront_rounded,
+            label: 'Áreas Comuns',
+            badgeCount: commonCount,
+            color: AppleColors.systemOrange,
+            onTap: () => CommonSectorsSheet.show(context, roomController),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: _buildQuickAccessButton(
+            icon: Icons.history_rounded,
+            label: 'Histórico',
+            badgeCount: 0,
+            color: AppleColors.textSecondary,
+            onTap: () => Navigator.pushNamed(context, '/history'),
+          ),
+        ),
+      ],
     );
   }
 
-  Widget _buildCommonSectorsCard(RoomController roomController) {
-    final commonIssues = roomController.activeIssues
-        .where((i) => i.isCommonSector)
-        .toList();
-    final issueCount = commonIssues.length;
-
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 14),
-      child: AppleGlassCard(
-        elevated: true,
-        borderRadius: 16,
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        onTap: () => CommonSectorsSheet.show(context, roomController),
-        child: Row(
-          children: [
-            Container(
-              width: 42,
-              height: 42,
-              decoration: BoxDecoration(
-                color: (issueCount > 0
-                        ? AppleColors.systemOrange
-                        : AppleColors.systemGreen)
-                    .withValues(alpha: 0.15),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Center(
-                child: Icon(
-                  Icons.storefront_rounded,
-                  color: issueCount > 0
-                      ? AppleColors.systemOrange
-                      : AppleColors.systemGreen,
-                  size: 22,
+  Widget _buildQuickAccessButton({
+    required IconData icon,
+    required String label,
+    required int badgeCount,
+    required Color color,
+    required VoidCallback onTap,
+  }) {
+    return AppleGlassCard(
+      onTap: onTap,
+      borderRadius: 14,
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Icon(icon, size: 22, color: color),
+              if (badgeCount > 0)
+                Positioned(
+                  top: -5,
+                  right: -10,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 5,
+                      vertical: 1,
+                    ),
+                    decoration: BoxDecoration(
+                      color: color,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      '$badgeCount',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.w800,
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
                 ),
-              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: AppleColors.textPrimary,
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Áreas Comuns do Cinema',
-                    style: TextStyle(
-                      color: AppleColors.textPrimary,
-                      fontSize: 14.5,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    'Bomboniere, Foyer, Banheiros, Bilheteria e Copa',
-                    style: TextStyle(
-                      color: AppleColors.textSecondary,
-                      fontSize: 11.5,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-              decoration: BoxDecoration(
-                color: (issueCount > 0
-                        ? AppleColors.systemOrange
-                        : AppleColors.systemGreen)
-                    .withValues(alpha: 0.15),
-                borderRadius: BorderRadius.circular(999),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    issueCount > 0
-                        ? Icons.warning_amber_rounded
-                        : Icons.check_circle_rounded,
-                    size: 13,
-                    color: issueCount > 0
-                        ? AppleColors.systemOrange
-                        : AppleColors.systemGreen,
-                  ),
-                  const SizedBox(width: 4),
-                  Text(
-                    issueCount > 0
-                        ? '$issueCount aberto${issueCount > 1 ? "s" : ""}'
-                        : '100% OK',
-                    style: TextStyle(
-                      color: issueCount > 0
-                          ? AppleColors.systemOrange
-                          : AppleColors.systemGreen,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 4),
-            Icon(
-              Icons.chevron_right_rounded,
-              color: AppleColors.textTertiary,
-              size: 20,
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -678,7 +556,7 @@ class _RoomSelectionPageState extends State<RoomSelectionPage> {
                   Text(
                     blockingSeats > 0
                         ? '$operationalInRoom/${room.totalSeats} operacionais • $blockingSeats interditada(s)'
-                        : '${room.totalSeats} poltronas (100% operacionais) • ${room.rows.length} fileiras',
+                        : '${room.totalSeats} poltronas • ${room.rows.length} fileiras',
                     style: TextStyle(
                       color: AppleColors.textSecondary,
                       fontSize: 12,
@@ -712,7 +590,6 @@ class _RoomSelectionPageState extends State<RoomSelectionPage> {
     final authController = Provider.of<AuthController>(context);
     final themeController = Provider.of<ThemeController>(context);
     final currentUser = authController.currentUser;
-    final stagingCount = roomController.getStagingIssues().length;
 
     if (_loading || roomController.isLoading) {
       return Scaffold(
@@ -788,62 +665,22 @@ class _RoomSelectionPageState extends State<RoomSelectionPage> {
           ),
         ),
         actions: [
-          if ((currentUser?.role.canApproveStaging ?? false) && stagingCount > 0)
-            Stack(
-              alignment: Alignment.center,
-              children: [
-                IconButton(
-                  icon: const Icon(Icons.rule_folder_outlined),
-                  tooltip: 'Triagem de Solicitações',
-                  onPressed: () => Navigator.pushNamed(context, '/staging'),
-                ),
-                Positioned(
-                  top: 8,
-                  right: 8,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 5,
-                      vertical: 1.5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppleColors.systemAmber,
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Text(
-                      '$stagingCount',
-                      style: const TextStyle(
-                        color: Colors.black,
-                        fontSize: 10,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          if (currentUser?.role.canManageUsers ?? false)
-            IconButton(
-              icon: const Icon(Icons.manage_accounts_rounded),
-              tooltip: 'Gestão de Equipe & Acessos',
-              onPressed: () => Navigator.pushNamed(context, '/users'),
-            ),
-          IconButton(
-            icon: Icon(
-              themeController.isDarkMode
-                  ? Icons.light_mode_rounded
-                  : Icons.dark_mode_rounded,
-            ),
-            tooltip:
-                themeController.isDarkMode ? 'Modo Claro' : 'Modo Escuro',
-            onPressed: () => themeController.toggleTheme(),
-          ),
-          IconButton(
-            icon: const Icon(Icons.history_rounded),
-            tooltip: 'Histórico de Manutenções',
-            onPressed: () => Navigator.pushNamed(context, '/history'),
-          ),
           PopupMenuButton<String>(
-            icon: const Icon(Icons.more_horiz_rounded),
+            tooltip: 'Menu da Conta',
+            icon: CircleAvatar(
+              radius: 16,
+              backgroundColor: AppleColors.accentBlue.withValues(alpha: 0.16),
+              child: Text(
+                (currentUser?.name.isNotEmpty ?? false)
+                    ? currentUser!.name.trim()[0].toUpperCase()
+                    : 'U',
+                style: TextStyle(
+                  color: AppleColors.accentBlue,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 13.5,
+                ),
+              ),
+            ),
             onSelected: (value) {
               switch (value) {
                 case 'toggle_theme':
@@ -861,15 +698,6 @@ class _RoomSelectionPageState extends State<RoomSelectionPage> {
                 case 'change_password':
                   showChangeOwnPasswordDialog(context);
                   break;
-                case 'defects':
-                  Navigator.pushNamed(context, '/defects');
-                  break;
-                case 'staging':
-                  Navigator.pushNamed(context, '/staging');
-                  break;
-                case 'history':
-                  Navigator.pushNamed(context, '/history');
-                  break;
                 case 'logout':
                   roomController.resetSession();
                   authController.logout(context);
@@ -885,7 +713,7 @@ class _RoomSelectionPageState extends State<RoomSelectionPage> {
                       Icons.manage_accounts_rounded,
                       color: AppleColors.accentBlue,
                     ),
-                    title: Text('Gestão de Equipe'),
+                    title: const Text('Gestão de Equipe'),
                   ),
                 ),
               if (currentUser?.role == UserRole.admin)
@@ -896,7 +724,7 @@ class _RoomSelectionPageState extends State<RoomSelectionPage> {
                       Icons.rocket_launch_rounded,
                       color: AppleColors.systemGreen,
                     ),
-                    title: Text('Publicar Atualização do App'),
+                    title: const Text('Publicar Atualização do App'),
                   ),
                 ),
               if (currentUser?.role.canSwitchCinema ?? false)
@@ -907,37 +735,9 @@ class _RoomSelectionPageState extends State<RoomSelectionPage> {
                       Icons.theaters_rounded,
                       color: AppleColors.systemPurple,
                     ),
-                    title: Text('Trocar de Cinema'),
+                    title: const Text('Trocar de Cinema'),
                   ),
                 ),
-              PopupMenuItem(
-                value: 'defects',
-                child: ListTile(
-                  leading: Icon(
-                    Icons.checklist_rtl_rounded,
-                    color: AppleColors.systemOrange,
-                  ),
-                  title: Text('Tarefas por Defeito'),
-                ),
-              ),
-              if (currentUser?.role.canApproveStaging ?? false)
-                PopupMenuItem(
-                  value: 'staging',
-                  child: ListTile(
-                    leading: Icon(
-                      Icons.pending_actions_rounded,
-                      color: AppleColors.systemAmber,
-                    ),
-                    title: Text('Triagem ($stagingCount)'),
-                  ),
-                ),
-              const PopupMenuItem(
-                value: 'history',
-                child: ListTile(
-                  leading: Icon(Icons.history_rounded),
-                  title: Text('Histórico'),
-                ),
-              ),
               PopupMenuItem(
                 value: 'toggle_theme',
                 child: ListTile(
@@ -970,7 +770,7 @@ class _RoomSelectionPageState extends State<RoomSelectionPage> {
                     Icons.logout_rounded,
                     color: AppleColors.systemRed,
                   ),
-                  title: Text('Encerrar Sessão'),
+                  title: const Text('Encerrar Sessão'),
                 ),
               ),
             ],
@@ -981,19 +781,17 @@ class _RoomSelectionPageState extends State<RoomSelectionPage> {
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 760),
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
             children: [
               _buildSyncStatusBanner(roomController),
               _buildCompactMetricsStrip(rooms, roomController),
               const SizedBox(height: 12),
-              _buildHorizontalDefectBar(roomController),
-              const SizedBox(height: 14),
-              _buildCommonSectorsCard(roomController),
-              const SizedBox(height: 8),
+              _buildQuickAccessBar(roomController, currentUser),
+              const SizedBox(height: 16),
               Padding(
                 padding: const EdgeInsets.only(left: 4, bottom: 10),
                 child: Text(
-                  'SALAS DA UNIDADE • TERMÔMETRO DE MANUTENÇÃO',
+                  'SALAS DA UNIDADE',
                   style: TextStyle(
                     color: AppleColors.textTertiary,
                     fontSize: 11,
