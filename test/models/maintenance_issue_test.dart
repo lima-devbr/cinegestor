@@ -81,6 +81,7 @@ void main() {
         status: IssueStatus.inProgress,
         assignedTo: 'João Técnico',
         assignedAt: now,
+        partsUsed: ['1x Capa de Assento', '2x Parafuso / Porca'],
       );
 
       final json = issue.toJson();
@@ -89,6 +90,7 @@ void main() {
       expect(json['status'], equals('inProgress'));
       expect(json['assignedTo'], equals('João Técnico'));
       expect(json['assignedAt'], equals(now.toIso8601String()));
+      expect(json['partsUsed'], equals(['1x Capa de Assento', '2x Parafuso / Porca']));
 
       final reconstructed = MaintenanceIssue.fromJson(json);
       expect(reconstructed.id, equals(issue.id));
@@ -100,6 +102,7 @@ void main() {
       expect(reconstructed.isActive, isTrue);
       expect(reconstructed.assignedTo, equals('João Técnico'));
       expect(reconstructed.assignedAt, equals(now));
+      expect(reconstructed.partsUsed, equals(['1x Capa de Assento', '2x Parafuso / Porca']));
     });
 
     test('Compatibilidade com status in_progress em snake_case do Firestore', () {

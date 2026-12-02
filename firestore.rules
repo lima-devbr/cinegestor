@@ -268,7 +268,8 @@ service cloud.firestore {
           'id', 'cinemaId', 'roomId', 'seatId', 'problemType', 'urgency',
           'notes', 'dateTime', 'reportedBy', 'reportedRole', 'status',
           'assignedTo', 'assignedAt', 'resolvedAt', 'resolvedBy',
-          'rejectionReason', 'beforePhotoBase64', 'afterPhotoBase64'
+          'rejectionReason', 'beforePhotoBase64', 'afterPhotoBase64',
+          'partsUsed'
         ]) &&
         hasRequiredFields([
           'id', 'cinemaId', 'roomId', 'seatId', 'problemType', 'urgency',
@@ -295,7 +296,10 @@ service cloud.firestore {
         isValidNullableString(data, 'resolvedBy', 1, 150) &&
         isValidNullableString(data, 'rejectionReason', 0, 500) &&
         isValidNullableString(data, 'beforePhotoBase64', 0, 450000) &&
-        isValidNullableString(data, 'afterPhotoBase64', 0, 450000);
+        isValidNullableString(data, 'afterPhotoBase64', 0, 450000) &&
+        (!('partsUsed' in data) ||
+          data.partsUsed == null ||
+          (data.partsUsed is list && data.partsUsed.size() <= 30));
     }
 
     function isBeforePhotoUnchanged() {

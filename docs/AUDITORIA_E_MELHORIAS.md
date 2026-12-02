@@ -70,8 +70,8 @@ flowchart TD
     end
 
     subgraph Fase3["Fase 3: Ordens de Serviço (OS) & Produtividade (Em Andamento)"]
-        C1["Atribuição de Responsável + Status Em Andamento (Atual)"] --> C2["Relatório e OS em PDF Formatado com Fotos"]
-        C2 --> C3["Registro de Peças / Insumos Utilizados"]
+        C1["Atribuição de Responsável + Status Em Andamento (Concluído)"] --> C2["Relatório e OS em PDF Formatado com Fotos (Concluído)"]
+        C2 --> C3["Registro de Peças / Insumos Utilizados (Em Andamento)"]
         C3 --> C4["Código Curto Sequencial de OS (#OS-0042)"]
         C4 --> C5["Tempo de Resolução e Badges de SLA"]
         C5 --> C6["Assinatura Digital / Rubrica na Conclusão"]
@@ -79,7 +79,7 @@ flowchart TD
 
     subgraph Fase4["Fase 4: Novas Funcionalidades"]
         D1["Editor Visual de Iluminação/LEDs por Sala"]
-        D2["Suíte de Testes Unitários Automatizados"]
+        D2["Suíte de Testes Unitários Automatizados (Concluída)"]
     end
 
     Fase1 --> Fase2 --> Fase3 --> Fase4

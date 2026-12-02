@@ -126,6 +126,7 @@ class MaintenanceIssue {
   String? rejectionReason;
   String? assignedTo; // Responsável / técnico atribuído à OS
   DateTime? assignedAt; // Data/hora da atribuição ou início
+  List<String> partsUsed; // Peças e insumos utilizados na resolução
 
   MaintenanceIssue({
     String? id,
@@ -146,8 +147,10 @@ class MaintenanceIssue {
     this.rejectionReason,
     this.assignedTo,
     this.assignedAt,
+    List<String>? partsUsed,
   })  : id = id ?? '${cinemaId}_${roomId}_${seatId}_${(dateTime ?? DateTime.now()).microsecondsSinceEpoch}',
-        dateTime = dateTime ?? DateTime.now();
+        dateTime = dateTime ?? DateTime.now(),
+        partsUsed = partsUsed ?? [];
 
   bool get resolved => status == IssueStatus.resolved;
   bool get isStaging => status == IssueStatus.staging;
@@ -261,6 +264,7 @@ class MaintenanceIssue {
       'rejectionReason': rejectionReason,
       'assignedTo': assignedTo,
       'assignedAt': assignedAt?.toIso8601String(),
+      'partsUsed': partsUsed,
     };
   }
 
@@ -303,6 +307,9 @@ class MaintenanceIssue {
       rejectionReason: json['rejectionReason'],
       assignedTo: json['assignedTo'],
       assignedAt: json['assignedAt'] != null ? DateTime.tryParse(json['assignedAt']) : null,
+      partsUsed: json['partsUsed'] is List
+          ? List<String>.from((json['partsUsed'] as List).map((e) => e.toString()))
+          : [],
     );
   }
 }
