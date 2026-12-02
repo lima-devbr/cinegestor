@@ -4,19 +4,22 @@ import 'package:cinegestor/models/maintenance_issue.dart';
 void main() {
   group('MaintenanceIssue Model Tests', () {
     test('normalizeProblemType deve normalizar variações para os padrões oficiais', () {
-      expect(MaintenanceIssue.normalizeProblemType('trocar capa assento'), equals('Capa Assento Rasg.'));
-      expect(MaintenanceIssue.normalizeProblemType('capa rasgada'), equals('Capa Assento Rasg.'));
-      expect(MaintenanceIssue.normalizeProblemType('trocar capa encosto'), equals('Capa Encosto Rasg.'));
-      expect(MaintenanceIssue.normalizeProblemType('sem mola'), equals('S/Mola'));
-      expect(MaintenanceIssue.normalizeProblemType('s/mola'), equals('S/Mola'));
-      expect(MaintenanceIssue.normalizeProblemType('poltrona sem número'), equals('Poltrona s/ Número'));
+      expect(MaintenanceIssue.normalizeProblemType('trocar capa assento'), equals('Capa de Assento Rasgada'));
+      expect(MaintenanceIssue.normalizeProblemType('capa assento rasg.'), equals('Capa de Assento Rasgada'));
+      expect(MaintenanceIssue.normalizeProblemType('capa rasgada'), equals('Capa de Assento Rasgada'));
+      expect(MaintenanceIssue.normalizeProblemType('trocar capa encosto'), equals('Capa de Encosto Rasgada'));
+      expect(MaintenanceIssue.normalizeProblemType('capa encosto rasg.'), equals('Capa de Encosto Rasgada'));
+      expect(MaintenanceIssue.normalizeProblemType('sem mola'), equals('Sem Mola'));
+      expect(MaintenanceIssue.normalizeProblemType('s/mola'), equals('Sem Mola'));
+      expect(MaintenanceIssue.normalizeProblemType('poltrona s/ número'), equals('Poltrona sem Número'));
+      expect(MaintenanceIssue.normalizeProblemType('poltrona sem número'), equals('Poltrona sem Número'));
       expect(MaintenanceIssue.normalizeProblemType('encosto solto'), equals('Encosto Solto'));
       expect(MaintenanceIssue.normalizeProblemType('assento solto'), equals('Assento Solto'));
       expect(MaintenanceIssue.normalizeProblemType('arremate solto'), equals('Arremate Solto'));
-      expect(MaintenanceIssue.normalizeProblemType('pc-e'), equals('PC-E'));
-      expect(MaintenanceIssue.normalizeProblemType('pc-d'), equals('PC-D'));
+      expect(MaintenanceIssue.normalizeProblemType('pc-e'), equals('Porta-Copo Esquerdo'));
+      expect(MaintenanceIssue.normalizeProblemType('pc-d'), equals('Porta-Copo Direito'));
       expect(MaintenanceIssue.normalizeProblemType('outro'), equals('Outros'));
-      expect(MaintenanceIssue.normalizeProblemType('Capa Assento Rasg.: detalhe extra'), equals('Capa Assento Rasg.'));
+      expect(MaintenanceIssue.normalizeProblemType('Capa Assento Rasg.: detalhe extra'), equals('Capa de Assento Rasgada'));
     });
 
     test('isBlockingProblem deve identificar apenas Encosto Solto e Assento Solto como bloqueantes', () {

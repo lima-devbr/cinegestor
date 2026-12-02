@@ -54,9 +54,15 @@ class _MaintenancePageState extends State<MaintenancePage>
   int _seatCategoryIndex = 0; // 0: Estofamento, 1: Mecânica, 2: Outros
 
   static const Map<int, List<String>> _seatProblemCategories = {
-    0: ['Capa Assento Rasg.', 'Capa Encosto Rasg.', 'Arremate Solto'],
-    1: ['Assento Solto', 'Encosto Solto', 'S/Mola', 'PC-E', 'PC-D'],
-    2: ['Poltrona s/ Número', 'Outros'],
+    0: ['Capa de Assento Rasgada', 'Capa de Encosto Rasgada', 'Arremate Solto'],
+    1: [
+      'Assento Solto',
+      'Encosto Solto',
+      'Sem Mola',
+      'Porta-Copo Esquerdo',
+      'Porta-Copo Direito',
+    ],
+    2: ['Poltrona sem Número', 'Outros'],
   };
 
   late final AnimationController _matrixAnimController;
