@@ -7,6 +7,7 @@ import 'package:cinegestor/models/seat.dart';
 import '../main.dart' show isFirebaseInitialized;
 import '../models/room.dart';
 import '../models/maintenance_issue.dart';
+import '../models/custom_problem_type.dart';
 import '../repositories/room_repository.dart';
 
 class RoomController extends ChangeNotifier {
@@ -14,8 +15,11 @@ class RoomController extends ChangeNotifier {
   List<MaintenanceIssue> _issues = [];
   List<MaintenanceIssue> _activeIssues = [];
   List<MaintenanceIssue> _historicalIssues = [];
+  List<CustomProblemType> _customProblemTypes = [];
 
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _issuesSubscription;
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>?
+      _customProblemsSubscription;
   String _activeCinemaId = '2159';
   String? _queuedCinemaId;
   bool _hasLoadedOnce = false;
@@ -50,6 +54,12 @@ class RoomController extends ChangeNotifier {
   List<MaintenanceIssue> get issues => _issues;
   List<MaintenanceIssue> get activeIssues => _activeIssues;
   List<MaintenanceIssue> get historicalIssues => _historicalIssues;
+  List<CustomProblemType> get customProblemTypes =>
+      List.unmodifiable(_customProblemTypes);
+
+  List<CustomProblemType> customProblemsForCategory(int category) {
+    return _customProblemTypes.where((t) => t.category == category).toList();
+  }
 
   Room? _selectRoom;
   Room? get selectRoom => _selectRoom;
@@ -64,10 +74,14 @@ class RoomController extends ChangeNotifier {
   void resetSession() {
     _issuesSubscription?.cancel();
     _issuesSubscription = null;
+    _customProblemsSubscription?.cancel();
+    _customProblemsSubscription = null;
     _rooms = [];
     _issues = [];
     _activeIssues = [];
     _historicalIssues = [];
+    _customProblemTypes = [];
+    MaintenanceIssue.setCustomBlockingProblems(const []);
     _selectRoom = null;
     _lastHistoryDoc = null;
     _hasMoreHistory = true;
@@ -83,6 +97,7 @@ class RoomController extends ChangeNotifier {
   @override
   void dispose() {
     _issuesSubscription?.cancel();
+    _customProblemsSubscription?.cancel();
     super.dispose();
   }
 
@@ -143,7 +158,9 @@ class RoomController extends ChangeNotifier {
       _rooms = filteredRooms;
       _hasLoadedOnce = true;
       await loadIssues();
+      await loadCustomProblemTypes();
       _listenToFirestoreIssues(_activeCinemaId);
+      _listenToCustomProblemTypes(_activeCinemaId);
       _syncSeatsWithIssues();
 
       if (_selectRoom != null) {
@@ -635,5 +652,133 @@ class RoomController extends ChangeNotifier {
   Seat? getSeat(String row, int number) {
     if (selectRoom == null) return null;
     return selectRoom!.getSeat(row, number);
+  }
+
+  String get _customProblemsCacheKey => 'custom_problem_types_$_activeCinemaId';
+
+  void _syncCustomBlockingProblems() {
+    MaintenanceIssue.setCustomBlockingProblems(
+      _customProblemTypes.where((t) => t.isBlocking).map((t) => t.name),
+    );
+    _syncSeatsWithIssues();
+  }
+
+  Future<void> _saveCustomProblemTypesLocally() async {
+    final prefs = await SharedPreferences.getInstance();
+    final jsonList = _customProblemTypes.map((t) => t.toJson()).toList();
+    await prefs.setString(_customProblemsCacheKey, json.encode(jsonList));
+  }
+
+  Future<void> loadCustomProblemTypes() async {
+    final prefs = await SharedPreferences.getInstance();
+    final jsonString = prefs.getString(_customProblemsCacheKey);
+    if (jsonString != null) {
+      try {
+        final List<dynamic> decoded = json.decode(jsonString);
+        _customProblemTypes = decoded
+            .map((e) => CustomProblemType.fromJson(Map<String, dynamic>.from(e)))
+            .where((t) => t.name.isNotEmpty)
+            .toList();
+        _syncCustomBlockingProblems();
+      } catch (e) {
+        debugPrint('Erro ao carregar tipos personalizados locais: $e');
+      }
+    }
+  }
+
+  void _listenToCustomProblemTypes(String cinemaId) {
+    if (!isFirebaseInitialized) return;
+    _customProblemsSubscription?.cancel();
+    try {
+      _customProblemsSubscription = FirebaseFirestore.instance
+          .collection('custom_problem_types')
+          .where('cinemaId', isEqualTo: cinemaId)
+          .snapshots()
+          .listen(
+        (snapshot) async {
+          final loaded = snapshot.docs.map((doc) {
+            final data = Map<String, dynamic>.from(doc.data());
+            data['id'] ??= doc.id;
+            return CustomProblemType.fromJson(data);
+          }).where((t) => t.name.isNotEmpty).toList();
+          loaded.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+          _customProblemTypes = loaded;
+          _syncCustomBlockingProblems();
+          notifyListeners();
+          await _saveCustomProblemTypesLocally();
+        },
+        onError: (e) {
+          debugPrint('Aviso listener custom_problem_types: $e');
+        },
+      );
+    } catch (e) {
+      debugPrint('Erro ao iniciar stream de tipos personalizados: $e');
+    }
+  }
+
+  Future<void> addCustomProblemType({
+    required String name,
+    required int category,
+    required bool isBlocking,
+    String? createdBy,
+  }) async {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) return;
+
+    final alreadyExists = _customProblemTypes.any(
+          (t) => t.name.toLowerCase() == trimmed.toLowerCase(),
+        ) ||
+        MaintenanceIssue.standardProblemTypes.any(
+          (t) => t.toLowerCase() == trimmed.toLowerCase(),
+        );
+    if (alreadyExists) return;
+
+    final id = '${_activeCinemaId}_${DateTime.now().microsecondsSinceEpoch}';
+    final item = CustomProblemType(
+      id: id,
+      cinemaId: _activeCinemaId,
+      name: trimmed,
+      category: category.clamp(0, 2),
+      isBlocking: isBlocking,
+      createdBy: createdBy,
+    );
+
+    _customProblemTypes.add(item);
+    _syncCustomBlockingProblems();
+    notifyListeners();
+    await _saveCustomProblemTypesLocally();
+
+    if (isFirebaseInitialized) {
+      unawaited(() async {
+        try {
+          await FirebaseFirestore.instance
+              .collection('custom_problem_types')
+              .doc(item.id)
+              .set(item.toJson());
+        } catch (e) {
+          debugPrint('Erro ao salvar tipo personalizado no Firestore: $e');
+        }
+      }());
+    }
+  }
+
+  Future<void> removeCustomProblemType(String id) async {
+    _customProblemTypes.removeWhere((t) => t.id == id);
+    _syncCustomBlockingProblems();
+    notifyListeners();
+    await _saveCustomProblemTypesLocally();
+
+    if (isFirebaseInitialized) {
+      unawaited(() async {
+        try {
+          await FirebaseFirestore.instance
+              .collection('custom_problem_types')
+              .doc(id)
+              .delete();
+        } catch (e) {
+          debugPrint('Erro ao remover tipo personalizado no Firestore: $e');
+        }
+      }());
+    }
   }
 }
