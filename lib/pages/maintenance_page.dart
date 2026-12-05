@@ -6,6 +6,7 @@ import 'package:cinegestor/controllers/room_controller.dart';
 import 'package:cinegestor/controllers/auth_controller.dart';
 import 'package:cinegestor/models/seat.dart';
 import 'package:cinegestor/models/maintenance_issue.dart';
+import 'package:cinegestor/models/custom_problem_type.dart';
 import 'package:cinegestor/models/app_user.dart';
 import 'package:cinegestor/widgets/seat_widget.dart';
 import 'package:cinegestor/widgets/apple_surfaces.dart';
@@ -14,6 +15,7 @@ import 'package:cinegestor/models/room.dart';
 import 'package:cinegestor/widgets/lighting_element_dialogs.dart';
 import 'package:cinegestor/widgets/quick_issue_dialog.dart';
 import 'package:cinegestor/widgets/assign_responsible_dialog.dart';
+import 'package:cinegestor/widgets/parts_used_selector.dart';
 import 'history_page.dart';
 
 class MaintenancePage extends StatefulWidget {
@@ -53,9 +55,15 @@ class _MaintenancePageState extends State<MaintenancePage>
   int _seatCategoryIndex = 0; // 0: Estofamento, 1: Mecânica, 2: Outros
 
   static const Map<int, List<String>> _seatProblemCategories = {
-    0: ['Capa Assento Rasg.', 'Capa Encosto Rasg.', 'Arremate Solto'],
-    1: ['Assento Solto', 'Encosto Solto', 'S/Mola', 'PC-E', 'PC-D'],
-    2: ['Poltrona s/ Número', 'Outros'],
+    0: ['Capa de Assento Rasgada', 'Capa de Encosto Rasgada', 'Arremate Solto'],
+    1: [
+      'Assento Solto',
+      'Encosto Solto',
+      'Sem Mola',
+      'Porta-Copo Esquerdo',
+      'Porta-Copo Direito',
+    ],
+    2: ['Poltrona sem Número', 'Outros'],
   };
 
   late final AnimationController _matrixAnimController;
@@ -663,11 +671,147 @@ class _MaintenancePageState extends State<MaintenancePage>
     );
   }
 
+  Future<void> _showAddCustomProblemDialog(AppUser? currentUser) async {
+    final nameController = TextEditingController();
+    int selectedCategory = _seatCategoryIndex;
+    bool isBlocking = false;
+
+    await showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('Novo Tipo de Defeito'),
+          content: SizedBox(
+            width: 360,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TextField(
+                  controller: nameController,
+                  autofocus: true,
+                  maxLength: 50,
+                  decoration: const InputDecoration(
+                    labelText: 'Nome do defeito',
+                    hintText: 'Ex: Reclinador Pneumático, Poltrona Cama...',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<int>(
+                  initialValue: selectedCategory,
+                  decoration: const InputDecoration(
+                    labelText: 'Categoria',
+                    border: OutlineInputBorder(),
+                  ),
+                  items: const [
+                    DropdownMenuItem(value: 0, child: Text('Estofamento')),
+                    DropdownMenuItem(value: 1, child: Text('Mecânica')),
+                    DropdownMenuItem(value: 2, child: Text('Outros')),
+                  ],
+                  onChanged: (val) {
+                    if (val != null) {
+                      setDialogState(() => selectedCategory = val);
+                    }
+                  },
+                ),
+                const SizedBox(height: 12),
+                SwitchListTile.adaptive(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text(
+                    'Interdita a poltrona?',
+                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                  ),
+                  subtitle: const Text(
+                    'Se ativo, a poltrona fica bloqueada (vermelha) no mapa.',
+                    style: TextStyle(fontSize: 12),
+                  ),
+                  value: isBlocking,
+                  onChanged: (val) => setDialogState(() => isBlocking = val),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancelar'),
+            ),
+            ElevatedButton(
+              onPressed: () async {
+                final name = nameController.text.trim();
+                if (name.isEmpty) return;
+                Navigator.pop(ctx);
+                await widget.roomController.addCustomProblemType(
+                  name: name,
+                  category: selectedCategory,
+                  isBlocking: isBlocking,
+                  createdBy: currentUser?.name,
+                );
+                if (mounted) {
+                  setState(() {
+                    _seatCategoryIndex = selectedCategory;
+                    selectedIssueType = name;
+                  });
+                  showTopNotice(
+                    context,
+                    'Tipo "$name" adicionado para esta unidade!',
+                  );
+                }
+              },
+              child: const Text('Adicionar'),
+            ),
+          ],
+        ),
+      ),
+    );
+    nameController.dispose();
+  }
+
+  Future<void> _showDeleteCustomProblemDialog(CustomProblemType customType) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Remover Tipo Personalizado'),
+        content: Text(
+          'Deseja remover "${customType.name}" da lista desta unidade?\n\nChamados antigos no histórico não serão afetados.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancelar'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppleColors.systemRed,
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Remover'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm == true) {
+      await widget.roomController.removeCustomProblemType(customType.id);
+      if (mounted) {
+        setState(() {
+          if (selectedIssueType == customType.name) {
+            selectedIssueType = null;
+          }
+        });
+        showTopNotice(context, 'Tipo "${customType.name}" removido!');
+      }
+    }
+  }
+
   Future<void> _showResolveWithPhotoDialog(
     MaintenanceIssue issue,
     String? resolvedBy,
   ) async {
     String? afterPhoto;
+    List<String> selectedParts = [];
     await showDialog(
       context: context,
       builder: (ctx) => StatefulBuilder(
@@ -675,24 +819,30 @@ class _MaintenancePageState extends State<MaintenancePage>
           title: Text('Concluir Poltrona ${issue.seatId}'),
           content: SizedBox(
             width: 360,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  '${issue.problemType} • ${issue.urgency}',
-                  style: TextStyle(
-                    color: AppleColors.textSecondary,
-                    fontSize: 13,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    '${issue.problemType} • ${issue.urgency}',
+                    style: TextStyle(
+                      color: AppleColors.textSecondary,
+                      fontSize: 13,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 14),
-                PhotoEvidencePickerTile(
-                  photoBase64: afterPhoto,
-                  label: 'Foto do reparo concluído (opcional)',
-                  onChanged: (val) => setDialogState(() => afterPhoto = val),
-                ),
-              ],
+                  const SizedBox(height: 14),
+                  PhotoEvidencePickerTile(
+                    photoBase64: afterPhoto,
+                    label: 'Foto do reparo concluído (opcional)',
+                    onChanged: (val) => setDialogState(() => afterPhoto = val),
+                  ),
+                  const SizedBox(height: 16),
+                  PartsUsedSelector(
+                    onChanged: (parts) => selectedParts = parts,
+                  ),
+                ],
+              ),
             ),
           ),
           actions: [
@@ -707,6 +857,7 @@ class _MaintenancePageState extends State<MaintenancePage>
                   issue.id,
                   resolvedBy: resolvedBy,
                   afterPhotoBase64: afterPhoto,
+                  partsUsed: selectedParts,
                 );
                 if (mounted) {
                   setState(() {});
@@ -1030,7 +1181,12 @@ class _MaintenancePageState extends State<MaintenancePage>
     required IconData icon,
   }) {
     final isSelected = _seatCategoryIndex == index;
-    final categoryItems = _seatProblemCategories[index] ?? [];
+    final categoryItems = [
+      ...(_seatProblemCategories[index] ?? []),
+      ...widget.roomController
+          .customProblemsForCategory(index)
+          .map((t) => t.name),
+    ];
     final hasSelectedItem =
         selectedIssueType != null && categoryItems.contains(selectedIssueType);
 
@@ -1243,63 +1399,128 @@ class _MaintenancePageState extends State<MaintenancePage>
                 Wrap(
                   spacing: 6,
                   runSpacing: 6,
-                  children: (_seatProblemCategories[_seatCategoryIndex] ?? [])
-                      .map((type) {
-                    final isSelected = selectedIssueType == type;
-                    final icon = _getSeatProblemIcon(type);
-                    return GestureDetector(
-                      onTap: () {
-                        HapticFeedback.selectionClick();
-                        setState(() {
-                          selectedIssueType = isSelected ? null : type;
-                        });
-                      },
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 140),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 6,
-                        ),
-                        decoration: BoxDecoration(
-                          color: isSelected
-                              ? AppleColors.accentBlue.withValues(alpha: 0.26)
-                              : AppleColors.surfaceElevated,
-                          borderRadius: BorderRadius.circular(9),
-                          border: Border.all(
-                            color: isSelected
-                                ? AppleColors.accentBlue
-                                : AppleColors.glassBorder,
-                            width: isSelected ? 1.5 : 1.0,
+                  children: [
+                    ...[
+                      ...(_seatProblemCategories[_seatCategoryIndex] ?? []),
+                      ...widget.roomController
+                          .customProblemsForCategory(_seatCategoryIndex)
+                          .map((t) => t.name),
+                    ].map((type) {
+                      final isSelected = selectedIssueType == type;
+                      final icon = _getSeatProblemIcon(type);
+                      final customMatch = widget.roomController
+                          .customProblemsForCategory(_seatCategoryIndex)
+                          .where((t) => t.name == type)
+                          .firstOrNull;
+                      final canDeleteCustom = customMatch != null &&
+                          (Provider.of<AuthController>(context, listen: false)
+                                  .currentUser
+                                  ?.role
+                                  .canApproveStaging ??
+                              false);
+                      return GestureDetector(
+                        onTap: () {
+                          HapticFeedback.selectionClick();
+                          setState(() {
+                            selectedIssueType = isSelected ? null : type;
+                          });
+                        },
+                        onLongPress: canDeleteCustom
+                            ? () {
+                                HapticFeedback.mediumImpact();
+                                _showDeleteCustomProblemDialog(customMatch);
+                              }
+                            : null,
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 140),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 6,
                           ),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              icon,
-                              size: 14,
+                          decoration: BoxDecoration(
+                            color: isSelected
+                                ? AppleColors.accentBlue.withValues(alpha: 0.26)
+                                : AppleColors.surfaceElevated,
+                            borderRadius: BorderRadius.circular(9),
+                            border: Border.all(
                               color: isSelected
                                   ? AppleColors.accentBlue
-                                  : AppleColors.textSecondary,
+                                  : AppleColors.glassBorder,
+                              width: isSelected ? 1.5 : 1.0,
                             ),
-                            const SizedBox(width: 5),
-                            Text(
-                              type,
-                              style: TextStyle(
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                icon,
+                                size: 14,
                                 color: isSelected
-                                    ? Colors.white
+                                    ? AppleColors.accentBlue
                                     : AppleColors.textSecondary,
-                                fontSize: 12,
-                                fontWeight: isSelected
-                                    ? FontWeight.w600
-                                    : FontWeight.w500,
                               ),
+                              const SizedBox(width: 5),
+                              Text(
+                                type,
+                                style: TextStyle(
+                                  color: isSelected
+                                      ? Colors.white
+                                      : AppleColors.textSecondary,
+                                  fontSize: 12,
+                                  fontWeight: isSelected
+                                      ? FontWeight.w600
+                                      : FontWeight.w500,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    }),
+                    if (Provider.of<AuthController>(context, listen: false)
+                            .currentUser
+                            ?.role
+                            .canApproveStaging ??
+                        false)
+                      GestureDetector(
+                        onTap: () => _showAddCustomProblemDialog(
+                          Provider.of<AuthController>(context, listen: false)
+                              .currentUser,
+                        ),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 6,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppleColors.accentBlue.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(9),
+                            border: Border.all(
+                              color: AppleColors.accentBlue.withValues(alpha: 0.4),
                             ),
-                          ],
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.add_rounded,
+                                size: 14,
+                                color: AppleColors.accentBlue,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                'Novo Tipo',
+                                style: TextStyle(
+                                  color: AppleColors.accentBlue,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
-                    );
-                  }).toList(),
+                  ],
                 ),
                 const SizedBox(height: 10),
                 Row(

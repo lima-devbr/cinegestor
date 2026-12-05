@@ -40,44 +40,51 @@ extension IssueStatusExtension on IssueStatus {
 
 class MaintenanceIssue {
   static const List<String> standardProblemTypes = [
-    'Capa Assento Rasg.',
-    'Capa Encosto Rasg.',
+    'Capa de Assento Rasgada',
+    'Capa de Encosto Rasgada',
     'Arremate Solto',
-    'PC-E',
-    'PC-D',
-    'Poltrona s/ Número',
+    'Porta-Copo Esquerdo',
+    'Porta-Copo Direito',
+    'Poltrona sem Número',
     'Encosto Solto',
     'Assento Solto',
-    'S/Mola',
+    'Sem Mola',
     'Outros',
   ];
 
   /// Padroniza nomes antigos e atuais para a lista oficial de defeitos
   static String normalizeProblemType(String raw) {
-    if (raw.contains(':')) {
-      final prefix = raw.split(':').first.trim();
+    final trimmed = raw.trim();
+    if (trimmed.contains(':')) {
+      final prefix = trimmed.split(':').first.trim();
       if (prefix.isNotEmpty && prefix.length <= 40) {
-        return prefix;
+        return normalizeProblemType(prefix);
       }
     }
-    final lower = raw.trim().toLowerCase();
+    final lower = trimmed.toLowerCase();
     if (lower == 'trocar capa assento' ||
         lower == 'capa assento rasg.' ||
+        lower == 'capa de assento rasgada' ||
         lower == 'capa rasgada') {
-      return 'Capa Assento Rasg.';
+      return 'Capa de Assento Rasgada';
     }
-    if (lower == 'trocar capa encosto' || lower == 'capa encosto rasg.') {
-      return 'Capa Encosto Rasg.';
+    if (lower == 'trocar capa encosto' ||
+        lower == 'capa encosto rasg.' ||
+        lower == 'capa de encosto rasgada') {
+      return 'Capa de Encosto Rasgada';
     }
     if (lower == 'sem número' ||
         lower == 'sem numero' ||
         lower == 'poltrona sem número' ||
+        lower == 'poltrona sem numero' ||
         lower == 'poltrona s/ número' ||
         lower == 'poltrona s/ numero') {
-      return 'Poltrona s/ Número';
+      return 'Poltrona sem Número';
     }
-    if (lower == 'trocar mola' || lower == 's/mola' || lower == 'sem mola') {
-      return 'S/Mola';
+    if (lower == 'trocar mola' ||
+        lower == 's/mola' ||
+        lower == 'sem mola') {
+      return 'Sem Mola';
     }
     if (lower == 'encosto solto') {
       return 'Encosto Solto';
@@ -88,24 +95,34 @@ class MaintenanceIssue {
     if (lower == 'arremate solto') {
       return 'Arremate Solto';
     }
-    if (lower == 'pc-e') {
-      return 'PC-E';
+    if (lower == 'pc-e' || lower == 'porta-copo esquerdo' || lower == 'porta copo esquerdo') {
+      return 'Porta-Copo Esquerdo';
     }
-    if (lower == 'pc-d') {
-      return 'PC-D';
+    if (lower == 'pc-d' || lower == 'porta-copo direito' || lower == 'porta copo direito') {
+      return 'Porta-Copo Direito';
     }
     if (lower == 'outro' || lower == 'outros') {
       return 'Outros';
     }
-    return raw.trim();
+    return trimmed;
+  }
+
+  static final Set<String> _customBlockingNames = <String>{};
+
+  static void setCustomBlockingProblems(Iterable<String> names) {
+    _customBlockingNames
+      ..clear()
+      ..addAll(names.map((e) => e.trim().toLowerCase()).where((e) => e.isNotEmpty));
   }
 
   /// Retorna true apenas se o defeito inviabiliza/interdita a poltrona para o cliente
-  /// (Encosto Solto ou Assento Solto). Capas, números, PC-E/D, mola e arremate
-  /// mantêm a poltrona usual/operacional, mas em atenção.
+  /// (Encosto Solto, Assento Solto ou tipos personalizados marcados como bloqueantes).
   static bool isBlockingProblem(String raw) {
     final normalized = normalizeProblemType(raw);
-    return normalized == 'Encosto Solto' || normalized == 'Assento Solto';
+    if (normalized == 'Encosto Solto' || normalized == 'Assento Solto') {
+      return true;
+    }
+    return _customBlockingNames.contains(normalized.toLowerCase());
   }
 
   final String id;
@@ -126,6 +143,7 @@ class MaintenanceIssue {
   String? rejectionReason;
   String? assignedTo; // Responsável / técnico atribuído à OS
   DateTime? assignedAt; // Data/hora da atribuição ou início
+  List<String> partsUsed; // Peças e insumos utilizados na resolução
 
   MaintenanceIssue({
     String? id,
@@ -146,8 +164,10 @@ class MaintenanceIssue {
     this.rejectionReason,
     this.assignedTo,
     this.assignedAt,
+    List<String>? partsUsed,
   })  : id = id ?? '${cinemaId}_${roomId}_${seatId}_${(dateTime ?? DateTime.now()).microsecondsSinceEpoch}',
-        dateTime = dateTime ?? DateTime.now();
+        dateTime = dateTime ?? DateTime.now(),
+        partsUsed = partsUsed ?? [];
 
   bool get resolved => status == IssueStatus.resolved;
   bool get isStaging => status == IssueStatus.staging;
@@ -261,6 +281,7 @@ class MaintenanceIssue {
       'rejectionReason': rejectionReason,
       'assignedTo': assignedTo,
       'assignedAt': assignedAt?.toIso8601String(),
+      'partsUsed': partsUsed,
     };
   }
 
@@ -303,6 +324,9 @@ class MaintenanceIssue {
       rejectionReason: json['rejectionReason'],
       assignedTo: json['assignedTo'],
       assignedAt: json['assignedAt'] != null ? DateTime.tryParse(json['assignedAt']) : null,
+      partsUsed: json['partsUsed'] is List
+          ? List<String>.from((json['partsUsed'] as List).map((e) => e.toString()))
+          : [],
     );
   }
 }
