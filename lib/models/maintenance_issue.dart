@@ -107,12 +107,22 @@ class MaintenanceIssue {
     return trimmed;
   }
 
+  static final Set<String> _customBlockingNames = <String>{};
+
+  static void setCustomBlockingProblems(Iterable<String> names) {
+    _customBlockingNames
+      ..clear()
+      ..addAll(names.map((e) => e.trim().toLowerCase()).where((e) => e.isNotEmpty));
+  }
+
   /// Retorna true apenas se o defeito inviabiliza/interdita a poltrona para o cliente
-  /// (Encosto Solto ou Assento Solto). Capas, números, PC-E/D, mola e arremate
-  /// mantêm a poltrona usual/operacional, mas em atenção.
+  /// (Encosto Solto, Assento Solto ou tipos personalizados marcados como bloqueantes).
   static bool isBlockingProblem(String raw) {
     final normalized = normalizeProblemType(raw);
-    return normalized == 'Encosto Solto' || normalized == 'Assento Solto';
+    if (normalized == 'Encosto Solto' || normalized == 'Assento Solto') {
+      return true;
+    }
+    return _customBlockingNames.contains(normalized.toLowerCase());
   }
 
   final String id;

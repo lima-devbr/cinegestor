@@ -74,6 +74,16 @@ rules_version = '2';
 //   - updated_at: string, timestamp, or null (optional) - Last update timestamp/ISO-8601
 //   - updated_by: string or null (optional, 1..150 chars) - User who published the update
 //
+// Collection: custom_problem_types
+// Document ID: {typeId}
+// Fields:
+//   - id: string (required, 1..150 chars, immutable) - Custom problem type ID
+//   - cinemaId: string (required, 1..50 chars, immutable) - Cinema unit ID
+//   - name: string (required, 1..60 chars) - Problem type display name
+//   - category: int (required, 0..2) - Problem category index
+//   - isBlocking: bool (required) - Whether this problem type blocks the seat
+//   - createdBy: string or null (optional, 1..150 chars, immutable) - Creator name/email
+//
 // ===============================================================
 
 service cloud.firestore {
@@ -234,6 +244,12 @@ service cloud.firestore {
         (belongsToCinema(cinemaId) && callerRole() == 'gerente');
     }
 
+    function isCinemaLeadership(cinemaId) {
+      return isSupervisorOrAdmin() ||
+        (belongsToCinema(cinemaId) &&
+         callerRole() in ['encarregado', 'gerente']);
+    }
+
     function isBootstrappedRoleAllowed(role) {
       return isAuthenticated() &&
         request.auth.token.email is string &&
@@ -383,6 +399,23 @@ service cloud.firestore {
         isValidNullableString(data, 'updated_by', 1, 150);
     }
 
+    function isValidCustomProblemType(data) {
+      return hasOnlyAllowedFields([
+          'id', 'cinemaId', 'name', 'category', 'isBlocking', 'createdBy'
+        ]) &&
+        hasRequiredFields([
+          'id', 'cinemaId', 'name', 'category', 'isBlocking'
+        ]) &&
+        validStringLength('id', 1, 150) &&
+        validStringLength('cinemaId', 1, 50) &&
+        validStringLength('name', 1, 60) &&
+        data.category is int &&
+        data.category >= 0 &&
+        data.category <= 2 &&
+        data.isBlocking is bool &&
+        isValidNullableString(data, 'createdBy', 1, 150);
+    }
+
     // ===============================================================
     // Collection Rules: /users/{userId}
     // ===============================================================
@@ -484,6 +517,25 @@ service cloud.firestore {
         isValidAppConfig(request.resource.data);
 
       allow delete: if isSupervisorOrAdmin();
+    }
+
+    // ===============================================================
+    // Collection Rules: /custom_problem_types/{typeId}
+    // ===============================================================
+    match /custom_problem_types/{typeId} {
+      // Any active authenticated user belonging to the cinemaId (or supervisor/admin) can read/list custom problem types
+      allow read: if belongsToCinema(resource.data.cinemaId);
+
+      // Only active leadership roles (encarregado, gerente, supervisor, admin) with cinema access can create or update
+      allow create: if isCinemaLeadership(request.resource.data.cinemaId) &&
+        isValidCustomProblemType(request.resource.data);
+
+      allow update: if isCinemaLeadership(resource.data.cinemaId) &&
+        isValidCustomProblemType(request.resource.data) &&
+        areImmutableFieldsUnchanged(['id', 'cinemaId', 'createdBy']);
+
+      // Only active leadership roles with cinema access can delete
+      allow delete: if isCinemaLeadership(resource.data.cinemaId);
     }
 
     // ===============================================================

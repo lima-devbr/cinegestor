@@ -254,5 +254,29 @@ void main() {
       expect(controller.historicalIssues, isEmpty);
       expect(controller.selectRoom, isNull);
     });
+
+    test('addCustomProblemType adiciona tipo personalizado e atualiza bloqueio de poltrona', () async {
+      await controller.addCustomProblemType(
+        name: 'Reclinador Pneumático',
+        category: 1,
+        isBlocking: true,
+        createdBy: 'Encarregado Teste',
+      );
+
+      expect(controller.customProblemTypes.length, equals(1));
+      expect(controller.customProblemsForCategory(1).length, equals(1));
+      expect(
+        MaintenanceIssue.isBlockingProblem('Reclinador Pneumático'),
+        isTrue,
+      );
+
+      final id = controller.customProblemTypes.first.id;
+      await controller.removeCustomProblemType(id);
+      expect(controller.customProblemTypes, isEmpty);
+      expect(
+        MaintenanceIssue.isBlockingProblem('Reclinador Pneumático'),
+        isFalse,
+      );
+    });
   });
 }
